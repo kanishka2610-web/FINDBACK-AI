@@ -30,9 +30,40 @@
       }
     },
     {
-      "source": "/(.*)",
+      "source": "/assets/(.*)",
       "destination": {
         "service": "frontend"
+      }
+    },
+    {
+      "source": "/icons/(.*)",
+      "destination": {
+        "service": "frontend"
+      }
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "destination": {
+        "service": "frontend"
+      }
+    },
+    {
+      "source": "/sw.js",
+      "destination": {
+        "service": "frontend"
+      }
+    },
+    {
+      "source": "/firebase-messaging-sw.js",
+      "destination": {
+        "service": "frontend"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "frontend",
+        "path": "/index.html"
       }
     }
   ]

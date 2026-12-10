@@ -362,4 +362,7 @@ def test_unknown_api_routes_return_json_404_and_vercel_routing_config(client: Te
     rewrites = root_vercel["rewrites"]
     assert rewrites[0] == {"source": "/api", "destination": {"service": "backend"}}
     assert rewrites[1] == {"source": "/api/(.*)", "destination": {"service": "backend"}}
-    assert rewrites[2] == {"source": "/(.*)", "destination": {"service": "frontend"}}
+    assert rewrites[-1] == {
+        "source": "/(.*)",
+        "destination": {"service": "frontend", "path": "/index.html"},
+    }
