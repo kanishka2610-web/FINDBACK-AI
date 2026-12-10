@@ -62,7 +62,9 @@ export function AppRouter() {
           <Route path="/forgot-password" element={<AuthPage initialMode="forgot" />} />
           <Route path="/browse" element={<BrowseItemsPage />} />
           <Route path="/report/lost" element={<ReportLostPage />} />
+          <Route path="/report-lost" element={<Navigate to="/report/lost" replace />} />
           <Route path="/report/found" element={<ReportFoundPage />} />
+          <Route path="/report-found" element={<Navigate to="/report/found" replace />} />
 
           <Route
             path="/dashboard"

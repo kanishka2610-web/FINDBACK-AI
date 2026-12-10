@@ -340,3 +340,26 @@ def test_lifespan_survives_malformed_firebase_credentials_without_crashing() -> 
     data = res.json()["data"]
     assert data["status"] == "ok"
     assert data["firebaseInitError"] == "ValueError"
+
+
+def test_unknown_api_routes_return_json_404_and_vercel_routing_config(client: TestClient) -> None:
+    import json
+    from pathlib import Path
+
+    for path in ("/api", "/api/nonexistent-endpoint", "/api/v1/does-not-exist"):
+        res = client.get(path)
+        assert res.status_code == 404
+        assert res.headers.get("content-type", "").startswith("application/json")
+        assert res.json()["detail"] == "Not Found"
+
+    repo_root = Path(__file__).resolve().parents[2]
+    root_vercel = json.loads((repo_root / "vercel.json").read_text(encoding="utf-8"))
+    assert root_vercel["services"]["backend"]["framework"] == "fastapi"
+    assert root_vercel["services"]["frontend"]["framework"] == "vite"
+    assert root_vercel["services"]["frontend"]["rewrites"] == [
+        {"source": "/(.*)", "destination": "/index.html"}
+    ]
+    rewrites = root_vercel["rewrites"]
+    assert rewrites[0] == {"source": "/api", "destination": {"service": "backend"}}
+    assert rewrites[1] == {"source": "/api/(.*)", "destination": {"service": "backend"}}
+    assert rewrites[2] == {"source": "/(.*)", "destination": {"service": "frontend"}}

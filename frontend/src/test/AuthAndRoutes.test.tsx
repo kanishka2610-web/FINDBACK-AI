@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '@/App';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
@@ -140,5 +141,52 @@ describe('Firebase Auth flows, logout, and protected/role routes', () => {
     await waitFor(() => {
       expect(screen.getByText('Admin Protected View')).toBeInTheDocument();
     });
+  });
+
+  it('serves homepage and nested React routes cleanly on direct access or refresh', async () => {
+    localStorage.setItem(
+      'findback_demo_user',
+      JSON.stringify({
+        uid: 'u_nav',
+        email: 'nav@findback.ai',
+        displayName: 'Nav Tester',
+        role: 'user',
+        status: 'active',
+        onboardingCompleted: true,
+        trustScore: 95,
+        notificationPreferences: {
+          pushEnabled: true,
+          emailDigest: true,
+          matchAlerts: true,
+          verificationAlerts: true,
+          recoveryAlerts: true,
+        },
+        privacySettings: {
+          fuzzyPublicLocation: true,
+          hidePhoneUntilVerified: true,
+          showProfileBadges: true,
+        },
+        createdAt: '2026-12-01T00:00:00Z',
+      })
+    );
+
+    const routeChecks: Array<[string, RegExp]> = [
+      ['/', /Lost something\?/i],
+      ['/browse', /Browse Lost & Found Reports/i],
+      ['/report-lost', /Report a Lost Item/i],
+      ['/report-found', /Report a Found Item/i],
+      ['/dashboard', /Welcome back, Nav Tester/i],
+      ['/verification', /Ownership Verification Center/i],
+    ];
+
+    for (const [path, headingRegex] of routeChecks) {
+      cleanup();
+      window.history.pushState({}, '', path);
+      render(<App />);
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { level: 1, name: headingRegex })).toBeInTheDocument();
+      });
+    }
+    window.history.pushState({}, '', '/');
   });
 });
