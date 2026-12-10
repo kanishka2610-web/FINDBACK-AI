@@ -55,7 +55,9 @@ def rate_limit_dependency(
     """Return a FastAPI dependency enforcing per-client-IP sliding window limits."""
 
     def _enforce(request: Request) -> None:
-        client_host = request.client.host if request.client else "unknown"
+        forwarded_for = request.headers.get("x-forwarded-for", "")
+        forwarded_ip = forwarded_for.split(",")[0].strip() if forwarded_for else ""
+        client_host = forwarded_ip or (request.client.host if request.client else "unknown")
         key = f"{scope}:{client_host}"
         _global_limiter.check(key, max_requests=max_requests, window_seconds=window_seconds)
 

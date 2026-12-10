@@ -137,5 +137,10 @@ service cloud.firestore {
       );
       allow write: if false;
     }
+
+    // 13. uploaded_image_blobs (serverless ephemeral-disk fallback blobs; Admin SDK only)
+    match /uploaded_image_blobs/{blobId} {
+      allow read, write: if false;
+    }
   }
 }

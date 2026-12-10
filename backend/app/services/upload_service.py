@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import logging
+import os
 import re
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,6 +23,8 @@ from app.core.firebase import get_firestore_client
 logger = logging.getLogger(__name__)
 
 UPLOADED_IMAGES_COLLECTION = "uploaded_images"
+UPLOADED_IMAGE_BLOBS_COLLECTION = "uploaded_image_blobs"
+SERVERLESS_BLOB_MAX_BYTES = 680_000
 
 ALLOWED_IMAGE_CONTENT_TYPES: dict[str, str] = {
     "image/jpeg": ".jpg",
@@ -41,7 +46,7 @@ MIME_TO_EXT: dict[str, str] = {
 
 SAFE_UPLOAD_FILENAME_RE = re.compile(r"^[a-f0-9]{32}\.(jpg|png|webp)$")
 LOCAL_UPLOAD_URL_RE = re.compile(
-    r"^(?:https?://(?:localhost|127\.0\.0\.1|testserver)(?::\d+)?)?/api/v1/uploads/items/([a-f0-9]{32}\.(?:jpg|png|webp))(?:\?.*)?$"
+    r"^(?:https?://[^/]+)?/api/v1/uploads/items/([a-f0-9]{32}\.(?:jpg|png|webp))(?:\?.*)?$"
 )
 
 
@@ -66,12 +71,75 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _is_vercel_runtime() -> bool:
+    return bool(os.environ.get("VERCEL"))
+
+
+def _fit_serverless_blob(raw_bytes: bytes, content_type: str) -> tuple[bytes, str]:
+    """Ensure serverless fallback image blobs fit comfortably under Firestore's 1 MiB cap."""
+    if len(raw_bytes) <= SERVERLESS_BLOB_MAX_BYTES:
+        return raw_bytes, content_type
+    with Image.open(io.BytesIO(raw_bytes)) as img:
+        rgb = img.convert("RGB")
+        rgb.thumbnail((1280, 1280))
+        out = io.BytesIO()
+        rgb.save(out, format="JPEG", quality=78, optimize=True)
+        return out.getvalue(), "image/jpeg"
+
+
+def _persist_serverless_blob(stored_filename: str, raw_bytes: bytes, content_type: str) -> None:
+    if not _is_vercel_runtime():
+        return
+    try:
+        blob_bytes, blob_mime = _fit_serverless_blob(raw_bytes, content_type)
+        db = get_firestore_client()
+        db.collection(UPLOADED_IMAGE_BLOBS_COLLECTION).document(stored_filename).set(
+            {
+                "filename": stored_filename,
+                "content_type": blob_mime,
+                "data_b64": base64.b64encode(blob_bytes).decode("ascii"),
+                "created_at": _utc_now_iso(),
+            }
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Serverless upload blob persistence skipped for %s: %s", stored_filename, exc)
+
+
+def _hydrate_serverless_blob(filename: str, dest_path: Path) -> bool:
+    if not _is_vercel_runtime():
+        return False
+    try:
+        db = get_firestore_client()
+        snap = db.collection(UPLOADED_IMAGE_BLOBS_COLLECTION).document(filename).get()
+        if not snap.exists:
+            return False
+        data = snap.to_dict() or {}
+        b64 = data.get("data_b64")
+        if not isinstance(b64, str) or not b64:
+            return False
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        dest_path.write_bytes(base64.b64decode(b64))
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Serverless upload hydration skipped for %s: %s", filename, exc)
+        return False
+
+
 def get_items_upload_dir() -> Path:
-    """Return resolved directory for locally stored report images."""
+    """Return writable directory for locally stored report images (with /tmp fallback on Vercel)."""
     settings = get_settings()
+    if _is_vercel_runtime():
+        target = Path(tempfile.gettempdir()) / "findback_uploads" / "items"
+        target.mkdir(parents=True, exist_ok=True)
+        return target
     target = Path(settings.local_upload_dir) / "items"
-    target.mkdir(parents=True, exist_ok=True)
-    return target
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        return target
+    except OSError:
+        fallback = Path(tempfile.gettempdir()) / "findback_uploads" / "items"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
 
 
 def validate_and_store_image(
@@ -145,6 +213,7 @@ def validate_and_store_image(
     upload_dir = get_items_upload_dir()
     file_path = upload_dir / stored_filename
     file_path.write_bytes(raw_bytes)
+    _persist_serverless_blob(stored_filename, raw_bytes, detected_mime)
 
     clean_base = base_url.rstrip("/")
     accessible_url = f"{clean_base}/api/v1/uploads/items/{stored_filename}"
@@ -183,6 +252,8 @@ def resolve_local_upload_path(filename: str) -> tuple[Path, str]:
 
     file_path = get_items_upload_dir() / filename
     if not file_path.is_file():
+        _hydrate_serverless_blob(filename, file_path)
+    if not file_path.is_file():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "IMAGE_NOT_FOUND", "message": "Uploaded image not found."},
@@ -200,6 +271,8 @@ def read_local_upload_by_url(url: str) -> tuple[bytes, str] | None:
         return None
     filename = match.group(1)
     file_path = get_items_upload_dir() / filename
+    if not file_path.is_file():
+        _hydrate_serverless_blob(filename, file_path)
     if not file_path.is_file():
         return None
     ext = file_path.suffix.lower()

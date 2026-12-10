@@ -80,7 +80,7 @@ class ReportCreateRequest(BaseModel):
             if cleaned.startswith("data:image/"):
                 raise ValueError("Inline base64 images are not allowed in reports; upload images via /api/v1/uploads/images first.")
             if re.match(
-                r"^(?:https?://(?:localhost|127\.0\.0\.1|testserver)(?::\d+)?)?/api/v1/uploads/items/[a-f0-9]{32}\.(?:jpg|png|webp)(?:\?.*)?$",
+                r"^(?:https?://[^/]+)?/api/v1/uploads/items/[a-f0-9]{32}\.(?:jpg|png|webp)(?:\?.*)?$",
                 cleaned,
             ):
                 continue

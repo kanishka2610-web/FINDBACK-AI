@@ -27,13 +27,16 @@ async def upload_item_image(
 ) -> dict[str, object]:
     """Validate and store an item photo on local backend storage with Firestore metadata."""
     raw_bytes = await file.read()
+    base_url = str(request.base_url)
+    if request.headers.get("x-forwarded-proto") == "https" and base_url.startswith("http://"):
+        base_url = "https://" + base_url[len("http://") :]
     metadata = validate_and_store_image(
         raw_bytes=raw_bytes,
         content_type=file.content_type or "application/octet-stream",
         original_filename=file.filename or "upload.jpg",
         report_type=report_type,
         uploader_uid=current_user.uid,
-        base_url=str(request.base_url),
+        base_url=base_url,
     )
     return {"success": True, "data": metadata.model_dump()}
 

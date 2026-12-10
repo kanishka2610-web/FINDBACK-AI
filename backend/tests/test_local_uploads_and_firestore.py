@@ -359,3 +359,61 @@ def test_upload_endpoint_enforces_rate_limiting(upload_client: TestClient) -> No
 
     assert statuses[:20] == [201] * 20
     assert statuses[20] == 429
+
+
+def test_vercel_serverless_upload_blob_fallback_and_https_urls(
+    upload_client: TestClient,
+    fake_db: FakeFirestoreClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("VERCEL", "1")
+    png_bytes = _make_png_bytes()
+    decoded = {"uid": "uid_vercel", "email": "vercel@findback.ai"}
+    with patch("app.core.security.verify_firebase_id_token", return_value=decoded):
+        up_res = upload_client.post(
+            "/api/v1/uploads/images",
+            headers={
+                "Authorization": "Bearer valid-jwt",
+                "x-forwarded-proto": "https",
+            },
+            files={"file": ("camera.png", png_bytes, "image/png")},
+            data={"report_type": "lost"},
+        )
+        assert up_res.status_code == 201
+        uploaded = up_res.json()["data"]
+        filename = uploaded["filename"]
+        assert uploaded["url"].startswith("https://")
+        assert filename in fake_db.collections.get("uploaded_image_blobs", {})
+
+        # Simulate cold serverless container by deleting cached /tmp file
+        from app.services.upload_service import get_items_upload_dir
+
+        cached_file = get_items_upload_dir() / filename
+        assert cached_file.exists()
+        cached_file.unlink()
+
+        served = upload_client.get(f"/api/v1/uploads/items/{filename}")
+        assert served.status_code == 200
+        assert served.content == png_bytes
+
+        report_res = upload_client.post(
+            "/api/reports/lost",
+            headers={"Authorization": "Bearer valid-jwt"},
+            json={
+                "title": "Black Keychain Lost",
+                "category": "keys",
+                "public_description": "Dropped silver keys with leather tag near North Gate.",
+                "identifying_marks": "Scratch on keyring",
+                "event_timestamp": "2026-12-10T10:30:00Z",
+                "location": {
+                    "lat": 19.0762,
+                    "lng": 72.8779,
+                    "address_label": "North Gate Transit Plaza",
+                },
+                "image_urls": [uploaded["url"]],
+                "private_clues": [
+                    {"id": "c1", "label": "Key tag text", "value": "Unit 4B Blue Tag"}
+                ],
+            },
+        )
+        assert report_res.status_code == 201
