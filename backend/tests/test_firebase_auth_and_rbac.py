@@ -295,3 +295,48 @@ def test_session_sync_existing_user_login_updates_last_login(
     assert data["uid"] == "uid_existing"
     assert data["role"] == "user"
     assert "last_login_at" in fake_db.collections["users"]["uid_existing"]
+
+
+def test_runtime_error_uninitialized_firebase_returns_clean_503(client: TestClient) -> None:
+    with patch(
+        "app.core.security.verify_firebase_id_token",
+        side_effect=RuntimeError("Firebase Admin SDK is not initialized."),
+    ):
+        res = client.post(
+            "/api/v1/auth/session",
+            headers={
+                "Authorization": "Bearer valid-jwt",
+                "Origin": "http://localhost:5173",
+            },
+            json={},
+        )
+
+    assert res.status_code == 503
+    assert res.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert res.json()["detail"]["code"] == "AUTH_UNAVAILABLE"
+
+    with patch(
+        "app.services.report_service.get_firestore_client",
+        side_effect=RuntimeError("Firebase Admin SDK is not initialized."),
+    ):
+        public_res = client.get(
+            "/api/reports",
+            headers={"Origin": "http://localhost:5173"},
+        )
+
+    assert public_res.status_code == 503
+    assert public_res.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    body = public_res.json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "FIREBASE_NOT_INITIALIZED"
+
+
+def test_lifespan_survives_malformed_firebase_credentials_without_crashing() -> None:
+    with patch("app.main.init_firebase_admin", side_effect=ValueError("bad json")):
+        app = create_app()
+        with TestClient(app) as tc:
+            res = tc.get("/api/v1/health")
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["status"] == "ok"
+    assert data["firebaseInitError"] == "ValueError"

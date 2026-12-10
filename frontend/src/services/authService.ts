@@ -90,8 +90,12 @@ function normalizeAuthError(err: unknown): Error {
     );
   }
   if (code === 'auth/unauthorized-domain') {
+    const currentHost =
+      typeof window !== 'undefined' && window.location?.hostname
+        ? window.location.hostname
+        : 'this domain';
     return new Error(
-      'This domain (e.g. 127.0.0.1 or localhost) is not in Firebase Authorized Domains. Add it under Authentication -> Settings -> Authorized domains.'
+      `The domain "${currentHost}" is not in Firebase Authorized Domains. Add it under Firebase Console -> Authentication -> Settings -> Authorized domains.`
     );
   }
   if (err instanceof Error) return err;

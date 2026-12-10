@@ -44,8 +44,13 @@ def _cors_headers_for_request(request: Request, allowed_origins: list[str]) -> d
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    init_firebase_admin()
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    try:
+        init_firebase_admin()
+        app.state.firebase_init_error = None
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Firebase Admin startup initialization failed: %s", exc)
+        app.state.firebase_init_error = type(exc).__name__
     yield
 
 
@@ -106,6 +111,36 @@ def create_app() -> FastAPI:
                 "error": {
                     "code": code,
                     "message": message,
+                },
+            },
+            headers=_cors_headers_for_request(request, settings.cors_origins),
+        )
+
+    @app.exception_handler(RuntimeError)
+    async def runtime_error_handler(
+        request: Request, exc: RuntimeError
+    ) -> JSONResponse:
+        msg = str(exc)
+        if "Firebase Admin SDK is not initialized" in msg:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "success": False,
+                    "error": {
+                        "code": "FIREBASE_NOT_INITIALIZED",
+                        "message": "Backend Firebase Admin SDK credentials are missing or invalid in server environment variables.",
+                    },
+                },
+                headers=_cors_headers_for_request(request, settings.cors_origins),
+            )
+        logger.exception("Unhandled runtime error: %s", exc)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "error": {
+                    "code": "INTERNAL_SERVER_ERROR",
+                    "message": "An unexpected runtime error occurred. Please try again.",
                 },
             },
             headers=_cors_headers_for_request(request, settings.cors_origins),

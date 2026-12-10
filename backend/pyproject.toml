@@ -3,6 +3,19 @@ name = "findback-ai-backend"
 version = "1.0.0"
 description = "FastAPI backend for FindBack AI with Firebase Admin SDK"
 requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "email-validator>=2.2.0",
+    "firebase-admin>=6.6.0",
+    "python-multipart>=0.0.20",
+    "google-genai>=1.10.0",
+    "pillow>=11.0.0",
+    "numpy>=2.1.0",
+    "httpx>=0.28.0",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

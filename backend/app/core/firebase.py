@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 from pathlib import Path
@@ -38,15 +40,26 @@ def init_firebase_admin() -> firebase_admin.App | None:
     cred: credentials.Base | None = None
 
     if settings.firebase_service_account_json:
-        info = json.loads(settings.firebase_service_account_json)
+        raw_sa = settings.firebase_service_account_json.strip()
+        if (raw_sa.startswith("'") and raw_sa.endswith("'")) or (
+            raw_sa.startswith('"') and raw_sa.endswith('"')
+        ):
+            raw_sa = raw_sa[1:-1].strip()
+        if not raw_sa.startswith("{"):
+            try:
+                raw_sa = base64.b64decode(raw_sa).decode("utf-8").strip()
+            except (binascii.Error, UnicodeDecodeError):
+                pass
+        info = json.loads(raw_sa)
+        if isinstance(info, dict) and isinstance(info.get("private_key"), str):
+            info["private_key"] = info["private_key"].replace("\\n", "\n")
         cred = credentials.Certificate(info)
     elif settings.firebase_service_account_path:
         cred_path = Path(settings.firebase_service_account_path)
-        if not cred_path.exists():
-            raise FileNotFoundError(
-                f"Firebase service account file not found: {cred_path}"
-            )
-        cred = credentials.Certificate(str(cred_path))
+        if cred_path.exists():
+            cred = credentials.Certificate(str(cred_path))
+        else:
+            logger.warning("Firebase service account file not found at configured path; skipping file init.")
 
     if cred is not None:
         _firebase_app = firebase_admin.initialize_app(cred, options or None)
