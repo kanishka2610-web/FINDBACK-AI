@@ -11,16 +11,32 @@ from fastapi import HTTPException, Request, status
 
 
 class SlidingWindowRateLimiter:
-    """Thread-safe per-key sliding-window rate limiter."""
+    """Thread-safe per-key sliding-window rate limiter with stale bucket eviction."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_keys: int = 10_000) -> None:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
+        self._max_keys = max_keys
+
+    def _evict_stale_locked(self, now: float, max_window: int) -> None:
+        cutoff = now - max_window
+        stale_keys = [
+            k
+            for k, dq in self._hits.items()
+            if not dq or dq[-1] < cutoff
+        ]
+        for k in stale_keys:
+            self._hits.pop(k, None)
+        while len(self._hits) >= self._max_keys:
+            oldest_key = next(iter(self._hits))
+            self._hits.pop(oldest_key, None)
 
     def check(self, key: str, max_requests: int, window_seconds: int) -> None:
         now = time.monotonic()
         cutoff = now - window_seconds
         with self._lock:
+            if len(self._hits) >= self._max_keys and key not in self._hits:
+                self._evict_stale_locked(now, window_seconds)
             dq = self._hits[key]
             while dq and dq[0] < cutoff:
                 dq.popleft()

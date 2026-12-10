@@ -40,6 +40,15 @@ def mark_notification_read(
     return {"success": True, "data": updated.model_dump()}
 
 
+@router.post("/read-all")
+def mark_all_notifications_read(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+) -> dict[str, object]:
+    svc = NotificationService()
+    res = svc.mark_all_read(current_user.uid)
+    return {"success": True, "data": res}
+
+
 @router.post("/register-device")
 def register_device_token(
     payload: RegisterDeviceRequest,

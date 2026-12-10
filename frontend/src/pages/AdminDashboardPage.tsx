@@ -63,26 +63,50 @@ export function AdminDashboardPage() {
   };
 
   const handleResolveDispute = async (id: string) => {
-    await adminService.resolveDispute(id);
-    setDisputes((prev) => prev.map((d) => (d.id === id ? { ...d, status: 'resolved' } : d)));
-    showToast('Dispute adjudicated', `Case ${id} resolved.`, 'success');
+    try {
+      await adminService.resolveDispute(id);
+      setDisputes((prev) => prev.map((d) => (d.id === id ? { ...d, status: 'resolved' } : d)));
+      showToast('Dispute adjudicated', `Case ${id} resolved.`, 'success');
+    } catch (err) {
+      showToast(
+        'Dispute update failed',
+        err instanceof Error ? err.message : 'Unable to resolve dispute.',
+        'error'
+      );
+    }
   };
 
   const handleToggleUser = async (uid: string, current: 'active' | 'suspended') => {
     const next = current === 'active' ? 'suspended' : 'active';
-    await adminService.toggleUserStatus(uid, next);
-    setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, status: next } : u)));
-    showToast(`User ${next}`, `Updated account ${uid} to ${next}.`, 'info');
+    try {
+      await adminService.toggleUserStatus(uid, next);
+      setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, status: next } : u)));
+      showToast(`User ${next}`, `Updated account ${uid} to ${next}.`, 'info');
+    } catch (err) {
+      showToast(
+        'User update failed',
+        err instanceof Error ? err.message : 'Unable to update user status.',
+        'error'
+      );
+    }
   };
 
   const handleModerateReport = async (id: string, nextStatus: 'flagged' | 'open') => {
-    await adminService.moderateReport(id, nextStatus);
-    setReports((prev) => prev.map((r) => (r.id === id ? { ...r, status: nextStatus } : r)));
-    showToast(
-      nextStatus === 'flagged' ? 'Report flagged' : 'Report restored',
-      `Report ${id} updated to ${nextStatus}.`,
-      'info'
-    );
+    try {
+      await adminService.moderateReport(id, nextStatus);
+      setReports((prev) => prev.map((r) => (r.id === id ? { ...r, status: nextStatus } : r)));
+      showToast(
+        nextStatus === 'flagged' ? 'Report flagged' : 'Report restored',
+        `Report ${id} updated to ${nextStatus}.`,
+        'info'
+      );
+    } catch (err) {
+      showToast(
+        'Moderation failed',
+        err instanceof Error ? err.message : 'Unable to moderate report.',
+        'error'
+      );
+    }
   };
 
   const recoveryCases = reports.filter((r) => r.status === 'recovered' || r.status === 'verification_pending');

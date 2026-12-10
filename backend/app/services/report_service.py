@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -34,6 +36,51 @@ COLLECTION_BY_TYPE: dict[ReportType, str] = {
     "lost": "lost_reports",
     "found": "found_reports",
 }
+
+_stats_lock = threading.Lock()
+_stats_cache: dict[str, Any] = {"expires_at": 0.0, "data": None}
+
+
+def invalidate_public_stats_cache() -> None:
+    with _stats_lock:
+        _stats_cache["expires_at"] = 0.0
+        _stats_cache["data"] = None
+
+
+def get_public_stats(ttl_seconds: float = 30.0) -> dict[str, int]:
+    """Return aggregated public lost/found/recovered counts with short TTL caching."""
+    now = time.monotonic()
+    with _stats_lock:
+        if _stats_cache["data"] is not None and now < float(_stats_cache["expires_at"]):
+            return dict(_stats_cache["data"])
+
+    db = get_firestore_client()
+    lost_count = 0
+    found_count = 0
+    recovered_count = 0
+
+    for report_type, col in COLLECTION_BY_TYPE.items():
+        for snap in db.collection(col).stream():
+            d = snap.to_dict() or {}
+            st = str(d.get("status") or "open")
+            if st == "archived":
+                continue
+            if st == "recovered":
+                recovered_count += 1
+            if report_type == "lost":
+                lost_count += 1
+            else:
+                found_count += 1
+
+    result = {
+        "active_lost_count": lost_count,
+        "active_found_count": found_count,
+        "verified_recoveries_count": recovered_count,
+    }
+    with _stats_lock:
+        _stats_cache["data"] = result
+        _stats_cache["expires_at"] = time.monotonic() + ttl_seconds
+    return dict(result)
 
 
 def _utc_now_iso() -> str:
@@ -155,6 +202,7 @@ def create_report(
         target_collection=collection_name,
         target_id=report_id,
     )
+    invalidate_public_stats_cache()
 
     return to_public_report_response(report_id, public_doc, requester=current_user, include_secrets=True)
 
@@ -326,6 +374,7 @@ def update_report(
             target_id=report_id,
             metadata={"fields": list(updates.keys())},
         )
+        invalidate_public_stats_cache()
 
     _, updated = _locate_report_doc(report_id)
     return to_public_report_response(report_id, updated, requester=current_user, include_secrets=True)
@@ -353,4 +402,5 @@ def delete_report(report_id: str, current_user: AuthenticatedUser) -> dict[str, 
         target_collection=collection_name,
         target_id=report_id,
     )
+    invalidate_public_stats_cache()
     return {"deleted": True, "id": report_id}

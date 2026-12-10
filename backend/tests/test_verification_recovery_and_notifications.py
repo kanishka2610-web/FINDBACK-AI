@@ -403,3 +403,34 @@ def test_dispute_reporting_and_fcm_notifications_lifecycle(
     ok_read = client.patch(f"/api/notifications/{nid}/read", headers={"Authorization": "Bearer tok"})
     assert ok_read.status_code == 200
     assert ok_read.json()["data"]["read"] is True
+
+    # Test atomic read-all notifications endpoint
+    with (
+        patch("app.services.notification_service.get_firestore_client", return_value=fake_db),
+        patch("app.services.notification_service.is_firebase_admin_ready", return_value=False),
+    ):
+        NotificationService().notify(
+            recipient_uid="u_claimant",
+            event_type="handover_scheduled",
+            title="Handover Scheduled",
+            body="Meet at Central Police Station.",
+            deep_link="/verification",
+            dedup_key="bulk_read_test",
+        )
+    read_all = client.post("/api/notifications/read-all", headers={"Authorization": "Bearer tok"})
+    assert read_all.status_code == 200
+    assert read_all.json()["data"]["updated_count"] >= 1
+
+
+def test_rate_limiter_evicts_stale_keys() -> None:
+    from app.core.rate_limit import SlidingWindowRateLimiter
+
+    limiter = SlidingWindowRateLimiter(max_keys=2)
+    limiter.check("scope:1.1.1.1", max_requests=5, window_seconds=60)
+    limiter.check("scope:2.2.2.2", max_requests=5, window_seconds=60)
+    # Age first two keys past the 60s window
+    limiter._hits["scope:1.1.1.1"][-1] -= 120.0
+    limiter._hits["scope:2.2.2.2"][-1] -= 120.0
+    limiter.check("scope:3.3.3.3", max_requests=5, window_seconds=60)
+    assert "scope:3.3.3.3" in limiter._hits
+    assert len(limiter._hits) == 1

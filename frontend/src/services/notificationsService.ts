@@ -103,13 +103,15 @@ export const notificationsService = {
   },
 
   async markAllRead(): Promise<void> {
-    const current = await this.listNotifications();
     if (useLiveNotificationsApi()) {
-      await Promise.all(
-        current.filter((n) => !n.read).map((n) => this.markAsRead(n.id))
+      await apiRequest<{ updated_count: number }>(
+        '/api/notifications/read-all',
+        { method: 'POST' },
+        env.apiOrigin
       );
       return;
     }
+    const current = await this.listNotifications();
     saveDemoNotifications(current.map((n) => ({ ...n, read: true })));
   },
 };

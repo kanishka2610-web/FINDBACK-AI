@@ -22,6 +22,7 @@ from app.services.notification_service import NotificationService
 from app.services.report_service import to_public_report_response
 from app.services.text_similarity_service import TextSimilarityService
 from app.services.timestamp_service import calculate_timestamp_similarity
+from app.utils.firestore_queries import stream_participant_docs
 
 logger = logging.getLogger(__name__)
 
@@ -532,9 +533,21 @@ class MatchingService:
         db = get_firestore_client()
         matched: list[MatchRecord] = []
 
-        for snap in db.collection(MATCHES_COLLECTION).stream():
-            data = snap.to_dict() or {}
-            record = MatchRecord.model_validate({**data, "id": snap.id})
+        if current_user.role == "admin":
+            raw_docs = [
+                (snap.id, snap.to_dict() or {})
+                for snap in db.collection(MATCHES_COLLECTION).stream()
+            ]
+        else:
+            raw_docs = stream_participant_docs(
+                db,
+                MATCHES_COLLECTION,
+                ("lost_reporter_id", "found_reporter_id"),
+                current_user.uid,
+            )
+
+        for doc_id, data in raw_docs:
+            record = MatchRecord.model_validate({**data, "id": doc_id})
             if current_user.role != "admin" and current_user.uid not in (
                 record.lost_reporter_id,
                 record.found_reporter_id,

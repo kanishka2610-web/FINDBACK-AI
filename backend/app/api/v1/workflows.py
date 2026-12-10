@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.rate_limit import rate_limit_dependency
 from app.core.security import AuthenticatedUser, get_current_user
 from app.services.workflow_service import WorkflowService
 
@@ -64,7 +65,10 @@ def list_workflows(
     return {"success": True, "data": [w.model_dump() for w in items]}
 
 
-@router.post("/start/{report_id}")
+@router.post(
+    "/start/{report_id}",
+    dependencies=[Depends(rate_limit_dependency("wf_start", max_requests=20, window_seconds=60))],
+)
 async def start_workflow(
     report_id: str,
     min_score: float = Query(default=50.0, ge=0.0, le=100.0),
@@ -115,7 +119,10 @@ def submit_verification(
     return {"success": True, "data": state.model_dump()}
 
 
-@router.post("/{workflow_id}/approve")
+@router.post(
+    "/{workflow_id}/approve",
+    dependencies=[Depends(rate_limit_dependency("wf_review", max_requests=20, window_seconds=60))],
+)
 def approve_workflow(
     workflow_id: str,
     payload: ApproveWorkflowRequest | None = None,
@@ -130,7 +137,10 @@ def approve_workflow(
     return {"success": True, "data": state.model_dump()}
 
 
-@router.post("/{workflow_id}/reject")
+@router.post(
+    "/{workflow_id}/reject",
+    dependencies=[Depends(rate_limit_dependency("wf_review", max_requests=20, window_seconds=60))],
+)
 def reject_workflow(
     workflow_id: str,
     payload: RejectWorkflowRequest | None = None,

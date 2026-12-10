@@ -31,6 +31,9 @@ export interface HandoverPlan {
   confirmationPinPreview?: string;
   claimantConfirmed: boolean;
   finderConfirmed: boolean;
+  claimantConsent?: boolean;
+  finderConsent?: boolean;
+  contactUnlocked?: boolean;
 }
 
 export interface VerificationCase {

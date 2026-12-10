@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.rate_limit import rate_limit_dependency
@@ -75,6 +75,12 @@ def create_found_report(
     return {"success": True, "data": created.model_dump()}
 
 
+@router.get("/stats")
+def get_public_report_stats() -> dict[str, object]:
+    """Return aggregated public lost, found, and recovered counts cleanly."""
+    return {"success": True, "data": report_service.get_public_stats()}
+
+
 @router.get("")
 def list_reports(
     type: ReportType | None = Query(default=None),
@@ -89,6 +95,11 @@ def list_reports(
     limit: int = Query(default=12, ge=1, le=50),
     requester: AuthenticatedUser | None = Depends(get_optional_user),
 ) -> dict[str, object]:
+    if mine and requester is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "UNAUTHORIZED", "message": "Authentication required to filter your own reports."},
+        )
     reporter_filter = requester.uid if (mine and requester is not None) else None
     result = report_service.list_reports(
         report_type=type,
@@ -115,7 +126,10 @@ def get_report(
     return {"success": True, "data": report.model_dump()}
 
 
-@router.patch("/{report_id}")
+@router.patch(
+    "/{report_id}",
+    dependencies=[Depends(rate_limit_dependency("update_report", max_requests=30, window_seconds=60))],
+)
 def patch_report(
     report_id: str,
     payload: ReportUpdateRequest,
@@ -127,7 +141,10 @@ def patch_report(
     return {"success": True, "data": updated.model_dump()}
 
 
-@router.delete("/{report_id}")
+@router.delete(
+    "/{report_id}",
+    dependencies=[Depends(rate_limit_dependency("delete_report", max_requests=20, window_seconds=60))],
+)
 def delete_report(
     report_id: str,
     current_user: AuthenticatedUser = Depends(get_current_user),

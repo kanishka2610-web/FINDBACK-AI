@@ -97,6 +97,9 @@ function mapVerificationDto(
           scheduledAt: recovery.scheduled_at ?? '',
           claimantConfirmed: recovery.claimant_confirmed,
           finderConfirmed: recovery.finder_confirmed,
+          claimantConsent: recovery.claimant_consent,
+          finderConsent: recovery.finder_consent,
+          contactUnlocked: recovery.contact_unlocked,
         }
       : dto.recovery_case_id
         ? {
@@ -105,6 +108,9 @@ function mapVerificationDto(
             scheduledAt: '',
             claimantConfirmed: false,
             finderConfirmed: false,
+            claimantConsent: false,
+            finderConsent: false,
+            contactUnlocked: false,
           }
         : undefined,
     updatedAt: dto.updated_at,
@@ -131,6 +137,21 @@ function saveDemoCases(cases: VerificationCase[]): void {
   } catch {
     // ignore
   }
+}
+
+async function resolveRecoveryCaseId(verificationOrRecoveryId: string): Promise<string> {
+  const recoveries = await apiRequest<BackendRecoveryDto[]>(
+    '/api/recoveries',
+    {},
+    env.apiOrigin
+  );
+  const target = recoveries.find(
+    (r) =>
+      r.verification_request_id === verificationOrRecoveryId ||
+      r.id === verificationOrRecoveryId
+  );
+  if (!target) throw new Error('Recovery case not found');
+  return target.id;
 }
 
 export const verificationService = {
@@ -247,17 +268,116 @@ export const verificationService = {
     return updated.find((c) => c.id === caseId) ?? cases[0];
   },
 
-  async confirmRecovery(caseId: string): Promise<VerificationCase> {
+  async scheduleHandover(
+    caseId: string,
+    handoverLocation: string,
+    scheduledAt: string
+  ): Promise<VerificationCase> {
     if (useLiveVerificationApi()) {
-      const recoveries = await apiRequest<BackendRecoveryDto[]>(
-        '/api/recoveries',
-        {},
+      const recoveryId = await resolveRecoveryCaseId(caseId);
+      await apiRequest<BackendRecoveryDto>(
+        `/api/recoveries/${recoveryId}/schedule`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            handover_location: handoverLocation,
+            scheduled_at: scheduledAt,
+          }),
+        },
         env.apiOrigin
       );
-      const target = recoveries.find((r) => r.verification_request_id === caseId || r.id === caseId);
-      if (!target) throw new Error('Recovery case not found');
+      const all = await this.listCases();
+      return all.find((c) => c.id === caseId) ?? all[0];
+    }
+
+    const cases = loadDemoCases();
+    const updated = cases.map((c) =>
+      c.id === caseId
+        ? {
+            ...c,
+            status: 'handover_scheduled' as const,
+            handover: {
+              ...(c.handover ?? {
+                safeZoneCoords: SAFE_MEETUP_ZONES[0].coords,
+                claimantConfirmed: false,
+                finderConfirmed: false,
+              }),
+              safeZoneName: handoverLocation,
+              scheduledAt,
+            },
+            updatedAt: new Date().toISOString(),
+          }
+        : c
+    );
+    saveDemoCases(updated);
+    return updated.find((c) => c.id === caseId) ?? cases[0];
+  },
+
+  async setContactConsent(caseId: string, consent: boolean): Promise<VerificationCase> {
+    if (useLiveVerificationApi()) {
+      const recoveryId = await resolveRecoveryCaseId(caseId);
       await apiRequest<BackendRecoveryDto>(
-        `/api/recoveries/${target.id}/confirm`,
+        `/api/recoveries/${recoveryId}/consent`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ consent }),
+        },
+        env.apiOrigin
+      );
+      const all = await this.listCases();
+      return all.find((c) => c.id === caseId) ?? all[0];
+    }
+
+    const cases = loadDemoCases();
+    const updated = cases.map((c) =>
+      c.id === caseId
+        ? {
+            ...c,
+            handover: c.handover
+              ? {
+                  ...c.handover,
+                  claimantConsent: consent,
+                  contactUnlocked: consent && Boolean(c.handover.finderConsent),
+                }
+              : undefined,
+            updatedAt: new Date().toISOString(),
+          }
+        : c
+    );
+    saveDemoCases(updated);
+    return updated.find((c) => c.id === caseId) ?? cases[0];
+  },
+
+  async reportDispute(caseId: string, reason: string): Promise<VerificationCase> {
+    if (useLiveVerificationApi()) {
+      const recoveryId = await resolveRecoveryCaseId(caseId);
+      await apiRequest<BackendRecoveryDto>(
+        `/api/recoveries/${recoveryId}/dispute`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ reason }),
+        },
+        env.apiOrigin
+      );
+      const all = await this.listCases();
+      return all.find((c) => c.id === caseId) ?? all[0];
+    }
+
+    const cases = loadDemoCases();
+    const updated = cases.map((c) =>
+      c.id === caseId
+        ? { ...c, status: 'disputed' as const, updatedAt: new Date().toISOString() }
+        : c
+    );
+    saveDemoCases(updated);
+    return updated.find((c) => c.id === caseId) ?? cases[0];
+  },
+
+  async confirmRecovery(caseId: string): Promise<VerificationCase> {
+    if (useLiveVerificationApi()) {
+      const recoveryId = await resolveRecoveryCaseId(caseId);
+      await apiRequest<BackendRecoveryDto>(
+        `/api/recoveries/${recoveryId}/confirm`,
         { method: 'POST' },
         env.apiOrigin
       );

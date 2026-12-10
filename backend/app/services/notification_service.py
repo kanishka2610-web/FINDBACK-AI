@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from app.core.firebase import get_firestore_client, is_firebase_admin_ready, send_fcm_push
 from app.services.user_service import register_fcm_token, write_audit_log
+from app.utils.firestore_queries import stream_where_eq
 from app.utils.privacy import sanitize_public_text
 
 logger = logging.getLogger(__name__)
@@ -183,10 +184,8 @@ class NotificationService:
     def list_for_user(self, uid: str, *, limit: int = 50) -> dict[str, Any]:
         db = get_firestore_client()
         records: list[NotificationRecord] = []
-        for snap in db.collection(NOTIFICATIONS_COLLECTION).stream():
+        for snap in stream_where_eq(db, NOTIFICATIONS_COLLECTION, "recipient_uid", uid):
             data = snap.to_dict() or {}
-            if data.get("recipient_uid") != uid:
-                continue
             # Normalize legacy/agent records seamlessly
             ev = data.get("event_type") or data.get("type") or "potential_match_discovered"
             if ev == "match_found":
@@ -252,3 +251,15 @@ class NotificationService:
                 "created_at": str(updated.get("created_at") or ""),
             }
         )
+
+    def mark_all_read(self, uid: str) -> dict[str, int]:
+        db = get_firestore_client()
+        updated_count = 0
+        for snap in stream_where_eq(db, NOTIFICATIONS_COLLECTION, "recipient_uid", uid):
+            data = snap.to_dict() or {}
+            if not data.get("read"):
+                db.collection(NOTIFICATIONS_COLLECTION).document(snap.id).set(
+                    {"read": True}, merge=True
+                )
+                updated_count += 1
+        return {"updated_count": updated_count}

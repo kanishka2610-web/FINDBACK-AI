@@ -63,5 +63,25 @@ describe('Notifications Center and Verification Center UI', () => {
     await waitFor(() => {
       expect(screen.getByText(/Safe Handover & Recovery Plan/i)).toBeInTheDocument();
     });
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Handover Schedule/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Handover scheduled')).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByLabelText(/I consent to share recovery coordination details/i)
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Contact consent enabled')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Dispute reason/i), {
+      target: { value: 'Counterpart did not arrive at meetup' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Dispute/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Dispute logged')).toBeInTheDocument();
+    });
   });
 });

@@ -258,3 +258,28 @@ def test_validation_rejects_bad_images_and_missing_private_clues(client: TestCli
             json=no_clues,
         )
     assert res2.status_code == 422
+
+
+def test_public_stats_endpoint_and_mine_requires_auth(client: TestClient) -> None:
+    unauth_mine = client.get("/api/reports?mine=true")
+    assert unauth_mine.status_code == 401
+
+    owner_claims = {"uid": "stats_owner", "email": "stats@findback.ai"}
+    with patch("app.core.security.verify_firebase_id_token", return_value=owner_claims):
+        client.post(
+            "/api/reports/lost",
+            headers={"Authorization": "Bearer tok"},
+            json=_valid_payload("electronics"),
+        )
+        client.post(
+            "/api/reports/found",
+            headers={"Authorization": "Bearer tok"},
+            json=_valid_payload("wallets"),
+        )
+
+    stats = client.get("/api/reports/stats")
+    assert stats.status_code == 200
+    data = stats.json()["data"]
+    assert data["active_lost_count"] == 1
+    assert data["active_found_count"] == 1
+    assert data["verified_recoveries_count"] == 0

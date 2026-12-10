@@ -1,7 +1,10 @@
+import logging
 import os
 from functools import lru_cache
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
@@ -53,4 +56,13 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    if (
+        settings.environment.lower() == "production"
+        and settings.verification_hmac_secret == "dev-only-change-in-production"
+    ):
+        logger.warning(
+            "VERIFICATION_HMAC_SECRET is using the default dev placeholder in production; "
+            "set a strong secret in environment variables."
+        )
+    return settings

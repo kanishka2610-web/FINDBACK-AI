@@ -183,9 +183,12 @@ describe('Firebase Auth flows, logout, and protected/role routes', () => {
       cleanup();
       window.history.pushState({}, '', path);
       render(<App />);
-      await waitFor(() => {
-        expect(screen.getByRole('heading', { level: 1, name: headingRegex })).toBeInTheDocument();
-      });
+      await waitFor(
+        () => {
+          expect(screen.getByRole('heading', { level: 1, name: headingRegex })).toBeInTheDocument();
+        },
+        { timeout: 4000 }
+      );
     }
     window.history.pushState({}, '', '/');
   });

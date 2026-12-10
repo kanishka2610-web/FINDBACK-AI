@@ -80,56 +80,112 @@ export function DashboardPage() {
   const unreadNotifs = notifications.filter((n) => !n.read);
 
   const handleMarkRead = async (id: string) => {
-    await notificationsService.markAsRead(id);
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    try {
+      await notificationsService.markAsRead(id);
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    } catch (err) {
+      showToast(
+        'Action failed',
+        err instanceof Error ? err.message : 'Unable to mark notification read.',
+        'error'
+      );
+    }
   };
 
   const handleToggleArchive = async (item: ItemReport) => {
     const nextStatus = item.status === 'archived' ? 'open' : 'archived';
-    const updated = await itemsService.updateReport(item.id, { status: nextStatus });
-    setMyItems((prev) => prev.map((r) => (r.id === item.id ? updated : r)));
-    showToast(
-      nextStatus === 'archived' ? 'Report archived' : 'Report reopened',
-      item.title,
-      'info'
-    );
+    try {
+      const updated = await itemsService.updateReport(item.id, { status: nextStatus });
+      setMyItems((prev) => prev.map((r) => (r.id === item.id ? updated : r)));
+      showToast(
+        nextStatus === 'archived' ? 'Report archived' : 'Report reopened',
+        item.title,
+        'info'
+      );
+    } catch (err) {
+      showToast(
+        'Update failed',
+        err instanceof Error ? err.message : 'Unable to update report status.',
+        'error'
+      );
+    }
   };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
-    await itemsService.deleteReport(deleteTarget.id);
-    setMyItems((prev) => prev.filter((r) => r.id !== deleteTarget.id));
-    showToast('Report deleted', `${deleteTarget.title} removed permanently.`, 'info');
-    setDeleteTarget(null);
+    try {
+      await itemsService.deleteReport(deleteTarget.id);
+      setMyItems((prev) => prev.filter((r) => r.id !== deleteTarget.id));
+      showToast('Report deleted', `${deleteTarget.title} removed permanently.`, 'info');
+      setDeleteTarget(null);
+    } catch (err) {
+      showToast(
+        'Delete failed',
+        err instanceof Error ? err.message : 'Unable to delete report.',
+        'error'
+      );
+    }
   };
 
   const handleApproveWorkflow = async (workflowId: string) => {
-    const updated = await workflowsService.approveWorkflow(workflowId);
-    setWorkflows((prev) => prev.map((w) => (w.id === workflowId ? updated : w)));
-    showToast('Ownership approved', 'Recovery case opened cleanly.', 'success');
+    try {
+      const updated = await workflowsService.approveWorkflow(workflowId);
+      setWorkflows((prev) => prev.map((w) => (w.id === workflowId ? updated : w)));
+      showToast('Ownership approved', 'Recovery case opened cleanly.', 'success');
+    } catch (err) {
+      showToast(
+        'Approval failed',
+        err instanceof Error ? err.message : 'Unable to approve ownership.',
+        'error'
+      );
+    }
   };
 
   const handleRejectWorkflow = async (workflowId: string, reason: string) => {
-    const updated = await workflowsService.rejectWorkflow(workflowId, reason);
-    setWorkflows((prev) => prev.map((w) => (w.id === workflowId ? updated : w)));
-    showToast('Verification rejected', reason, 'info');
+    try {
+      const updated = await workflowsService.rejectWorkflow(workflowId, reason);
+      setWorkflows((prev) => prev.map((w) => (w.id === workflowId ? updated : w)));
+      showToast('Verification rejected', reason, 'info');
+    } catch (err) {
+      showToast(
+        'Rejection failed',
+        err instanceof Error ? err.message : 'Unable to reject verification.',
+        'error'
+      );
+    }
   };
 
   const handleConfirmWorkflowRecovery = async (workflowId: string) => {
-    const updated = await workflowsService.confirmRecovery(workflowId);
-    setWorkflows((prev) => prev.map((w) => (w.id === workflowId ? updated : w)));
-    showToast('Recovery confirmed', 'Item workflow closed as recovered.', 'success');
+    try {
+      const updated = await workflowsService.confirmRecovery(workflowId);
+      setWorkflows((prev) => prev.map((w) => (w.id === workflowId ? updated : w)));
+      showToast('Recovery confirmed', 'Item workflow closed as recovered.', 'success');
+    } catch (err) {
+      showToast(
+        'Confirmation failed',
+        err instanceof Error ? err.message : 'Unable to confirm recovery.',
+        'error'
+      );
+    }
   };
 
   const handleRunMatching = async (item: ItemReport) => {
-    const count = await matchesService.runMatching(item.id);
-    const refreshed = await matchesService.listMatches();
-    setMatches(refreshed.filter((m) => m.status !== 'dismissed'));
-    showToast(
-      'AI Matching Complete',
-      `Found ${count} candidate match(es) for ${item.title}.`,
-      'success'
-    );
+    try {
+      const count = await matchesService.runMatching(item.id);
+      const refreshed = await matchesService.listMatches();
+      setMatches(refreshed.filter((m) => m.status !== 'dismissed'));
+      showToast(
+        'AI Matching Complete',
+        `Found ${count} candidate match(es) for ${item.title}.`,
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        'Matching failed',
+        err instanceof Error ? err.message : 'Unable to run AI matching right now.',
+        'error'
+      );
+    }
   };
 
   return (

@@ -13,6 +13,7 @@ from app.core.firebase import get_firestore_client
 from app.core.security import AuthenticatedUser
 from app.services.notification_service import NotificationService
 from app.services.user_service import write_audit_log
+from app.utils.firestore_queries import stream_participant_docs
 from app.utils.privacy import sanitize_public_address_label, sanitize_public_text
 
 RECOVERY_CASES_COLLECTION = "recovery_cases"
@@ -141,8 +142,15 @@ class RecoveryService:
     def list_for_user(self, current_user: AuthenticatedUser) -> list[RecoveryCaseRecord]:
         db = get_firestore_client()
         items: list[RecoveryCaseRecord] = []
-        for snap in db.collection(RECOVERY_CASES_COLLECTION).stream():
-            doc = {**(snap.to_dict() or {}), "id": snap.id}
+        raw_docs = (
+            [(snap.id, snap.to_dict() or {}) for snap in db.collection(RECOVERY_CASES_COLLECTION).stream()]
+            if current_user.role == "admin"
+            else stream_participant_docs(
+                db, RECOVERY_CASES_COLLECTION, ("claimant_uid", "finder_uid"), current_user.uid
+            )
+        )
+        for doc_id, doc_raw in raw_docs:
+            doc = {**doc_raw, "id": doc_id}
             if current_user.role == "admin" or current_user.uid in (
                 doc.get("claimant_uid"),
                 doc.get("finder_uid"),

@@ -25,6 +25,7 @@ from app.core.security import AuthenticatedUser
 from app.services.matching_service import MatchRecord
 from app.services.report_service import get_report_by_id
 from app.services.user_service import write_audit_log
+from app.utils.firestore_queries import stream_participant_docs, stream_where_eq
 
 logger = logging.getLogger(__name__)
 
@@ -151,8 +152,15 @@ class WorkflowService:
     def list_workflows(self, current_user: AuthenticatedUser) -> list[WorkflowState]:
         db = get_firestore_client()
         items: list[WorkflowState] = []
-        for snap in db.collection(WORKFLOWS_COLLECTION).stream():
-            wf = WorkflowState(**{**(snap.to_dict() or {}), "id": snap.id})
+        raw_docs = (
+            [(snap.id, snap.to_dict() or {}) for snap in db.collection(WORKFLOWS_COLLECTION).stream()]
+            if current_user.role == "admin"
+            else stream_participant_docs(
+                db, WORKFLOWS_COLLECTION, ("claimant_uid", "finder_uid"), current_user.uid
+            )
+        )
+        for doc_id, doc in raw_docs:
+            wf = WorkflowState.model_validate({**doc, "id": doc_id})
             if current_user.role == "admin" or current_user.uid in (wf.claimant_uid, wf.finder_uid):
                 items.append(wf)
         items.sort(key=lambda w: w.updated_at, reverse=True)
@@ -175,10 +183,10 @@ class WorkflowService:
 
         # Idempotency: return existing active workflow for this report if already started
         db = get_firestore_client()
-        for snap in db.collection(WORKFLOWS_COLLECTION).stream():
+        for snap in stream_where_eq(db, WORKFLOWS_COLLECTION, "report_id", report_id):
             data = snap.to_dict() or {}
             if data.get("report_id") == report_id and data.get("status") != WorkflowStatus.REJECTED.value:
-                return WorkflowState(**{**data, "id": snap.id})
+                return WorkflowState.model_validate({**data, "id": snap.id})
 
         now_iso = _utc_now_iso()
         wf_id = f"wf_{uuid.uuid4().hex[:12]}"

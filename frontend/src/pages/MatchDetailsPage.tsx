@@ -21,16 +21,24 @@ export function MatchDetailsPage() {
 
   const [match, setMatch] = useState<MatchCandidate | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [startingVerify, setStartingVerify] = useState(false);
   const [dismissOpen, setDismissOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError(null);
     void matchesService
       .getMatchById(matchId)
       .then((res) => {
         if (active) setMatch(res);
+      })
+      .catch((err) => {
+        if (!active) return;
+        const msg = err instanceof Error ? err.message : 'Unable to load match details.';
+        setLoadError(msg);
+        showToast('Unable to load match', msg, 'error');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -38,7 +46,7 @@ export function MatchDetailsPage() {
     return () => {
       active = false;
     };
-  }, [matchId]);
+  }, [matchId, showToast]);
 
   const handleStartVerification = async () => {
     if (!match) return;
@@ -83,6 +91,13 @@ export function MatchDetailsPage() {
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         {loading ? (
           <LoadingSkeleton variant="card" count={2} />
+        ) : loadError ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300"
+          >
+            {loadError}
+          </div>
         ) : !match ? (
           <EmptyState
             title="Match candidate not found"

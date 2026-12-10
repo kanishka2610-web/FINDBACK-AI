@@ -52,6 +52,7 @@ export function VerificationCenterPage() {
   const [contactConsent, setContactConsent] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -68,7 +69,20 @@ export function VerificationCenterPage() {
             initialAnswers[a.questionId] = a.response;
           }
           setAnswerMap(initialAnswers);
+          if (res[0].handover) {
+            setSelectedZone(res[0].handover.safeZoneName || SAFE_MEETUP_ZONES[0].name);
+            if (res[0].handover.scheduledAt) {
+              setScheduledAt(res[0].handover.scheduledAt.slice(0, 16));
+            }
+            setContactConsent(Boolean(res[0].handover.claimantConsent));
+          }
         }
+      })
+      .catch((err) => {
+        if (!active) return;
+        const msg = err instanceof Error ? err.message : 'Unable to load verification cases.';
+        setLoadError(msg);
+        showToast('Failed to load verification cases', msg, 'error');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -76,7 +90,7 @@ export function VerificationCenterPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [showToast]);
 
   const activeCase = cases.find((c) => c.id === activeId) ?? cases[0];
 
@@ -153,17 +167,75 @@ export function VerificationCenterPage() {
     }
   };
 
+  const handleScheduleHandover = async () => {
+    if (!activeCase || !scheduledAt) return;
+    setSubmitting(true);
+    try {
+      const updated = await verificationService.scheduleHandover(
+        activeCase.id,
+        selectedZone,
+        new Date(scheduledAt).toISOString()
+      );
+      setCases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      showToast('Handover scheduled', `${selectedZone} proposed safely.`, 'success');
+    } catch (err) {
+      showToast(
+        'Scheduling failed',
+        err instanceof Error ? err.message : 'Unable to schedule handover.',
+        'error'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleContactConsent = async (consent: boolean) => {
+    if (!activeCase) return;
+    setContactConsent(consent);
+    try {
+      const updated = await verificationService.setContactConsent(activeCase.id, consent);
+      setCases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      showToast(
+        consent ? 'Contact consent enabled' : 'Contact consent withdrawn',
+        updated.handover?.contactUnlocked
+          ? 'Both parties consented—recovery coordination is unlocked.'
+          : 'Waiting for the other party to also consent before contact details unlock.',
+        'info'
+      );
+    } catch (err) {
+      setContactConsent(!consent);
+      showToast(
+        'Consent update failed',
+        err instanceof Error ? err.message : 'Unable to update consent.',
+        'error'
+      );
+    }
+  };
+
   const handleReportDispute = async () => {
     if (!activeCase || disputeReason.trim().length < 5) return;
-    setCases((prev) =>
-      prev.map((c) => (c.id === activeCase.id ? { ...c, status: 'disputed' } : c))
-    );
-    showToast(
-      'Dispute logged',
-      'Escalated to Trust & Safety administrators for human review.',
-      'info'
-    );
-    setDisputeReason('');
+    setSubmitting(true);
+    try {
+      const updated = await verificationService.reportDispute(
+        activeCase.id,
+        disputeReason.trim()
+      );
+      setCases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      showToast(
+        'Dispute logged',
+        'Escalated to Trust & Safety administrators for human review.',
+        'info'
+      );
+      setDisputeReason('');
+    } catch (err) {
+      showToast(
+        'Failed to log dispute',
+        err instanceof Error ? err.message : 'Unable to submit dispute.',
+        'error'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -177,6 +249,15 @@ export function VerificationCenterPage() {
             Answer private challenge questions and upload supporting proof to unlock safe handover coordination.
           </p>
         </div>
+
+        {loadError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300"
+          >
+            {loadError}
+          </div>
+        )}
 
         {loading ? (
           <LoadingSkeleton variant="list" count={3} />
@@ -239,7 +320,7 @@ export function VerificationCenterPage() {
                         type="button"
                         disabled={submitting}
                         onClick={() => void handleReviewDecision('approve')}
-                        className="min-h-10 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
+                        className="min-h-11 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700"
                       >
                         Approve Ownership
                       </button>
@@ -247,7 +328,7 @@ export function VerificationCenterPage() {
                         type="button"
                         disabled={submitting}
                         onClick={() => void handleReviewDecision('reject')}
-                        className="min-h-10 rounded-xl border border-red-200 bg-white px-4 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300"
+                        className="min-h-11 rounded-xl border border-red-200 bg-white px-4 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-300"
                       >
                         Reject Claim
                       </button>
@@ -297,16 +378,32 @@ export function VerificationCenterPage() {
                       type="datetime-local"
                       value={scheduledAt}
                       onChange={(e) => setScheduledAt(e.target.value)}
-                      className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                     />
                   </div>
                 </div>
 
-                <label className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    disabled={submitting || !scheduledAt}
+                    onClick={() => void handleScheduleHandover()}
+                    className="min-h-11 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                  >
+                    Save Handover Schedule
+                  </button>
+                  {activeCase.handover.contactUnlocked && (
+                    <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                      Mutual contact unlocked
+                    </span>
+                  )}
+                </div>
+
+                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
                   <input
                     type="checkbox"
                     checked={contactConsent}
-                    onChange={(e) => setContactConsent(e.target.checked)}
+                    onChange={(e) => void handleToggleContactConsent(e.target.checked)}
                     className="h-4 w-4 rounded border-slate-300 text-blue-600"
                   />
                   <span>
@@ -342,13 +439,13 @@ export function VerificationCenterPage() {
                       value={disputeReason}
                       onChange={(e) => setDisputeReason(e.target.value)}
                       placeholder="Report a handover dispute..."
-                      className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 sm:text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                     />
                     <button
                       type="button"
-                      disabled={disputeReason.trim().length < 5}
+                      disabled={submitting || disputeReason.trim().length < 5}
                       onClick={() => void handleReportDispute()}
-                      className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 disabled:opacity-40 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300"
+                      className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 disabled:opacity-40 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300"
                     >
                       <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                       Dispute

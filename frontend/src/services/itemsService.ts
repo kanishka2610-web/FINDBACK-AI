@@ -105,19 +105,15 @@ export const itemsService = {
   async getPublicStats(): Promise<PlatformStats> {
     if (useBackendReportsApi()) {
       try {
-        const [lostRes, foundRes, recoveredRes] = await Promise.all([
-          apiRequest<BackendPaginatedDto>('/api/reports?type=lost&limit=1', {}, env.apiOrigin),
-          apiRequest<BackendPaginatedDto>('/api/reports?type=found&limit=1', {}, env.apiOrigin),
-          apiRequest<BackendPaginatedDto>(
-            '/api/reports?status=recovered&limit=1',
-            {},
-            env.apiOrigin
-          ),
-        ]);
+        const stats = await apiRequest<{
+          active_lost_count: number;
+          active_found_count: number;
+          verified_recoveries_count: number;
+        }>('/api/reports/stats', {}, env.apiOrigin);
         return {
-          activeLostCount: lostRes.total,
-          activeFoundCount: foundRes.total,
-          verifiedRecoveriesCount: recoveredRes.total,
+          activeLostCount: stats.active_lost_count,
+          activeFoundCount: stats.active_found_count,
+          verifiedRecoveriesCount: stats.verified_recoveries_count,
           medianMatchHours: null,
           isLiveBackend: true,
         };

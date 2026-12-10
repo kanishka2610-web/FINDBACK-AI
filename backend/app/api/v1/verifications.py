@@ -52,7 +52,11 @@ def list_verifications(
     return {"success": True, "data": [i.model_dump() for i in items]}
 
 
-@router.post("/request", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/request",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_dependency("verif_request", max_requests=20, window_seconds=60))],
+)
 def request_verification(
     payload: RequestVerificationBody,
     current_user: AuthenticatedUser = Depends(get_current_user),
@@ -62,7 +66,10 @@ def request_verification(
     return {"success": True, "data": res.model_dump()}
 
 
-@router.post("/{request_id}/clues")
+@router.post(
+    "/{request_id}/clues",
+    dependencies=[Depends(rate_limit_dependency("verif_clues", max_requests=20, window_seconds=60))],
+)
 def set_clues(
     request_id: str,
     payload: SetCluesBody,
@@ -97,7 +104,10 @@ def submit_answers(
     return {"success": True, "data": res.model_dump()}
 
 
-@router.post("/{request_id}/review")
+@router.post(
+    "/{request_id}/review",
+    dependencies=[Depends(rate_limit_dependency("verif_review", max_requests=20, window_seconds=60))],
+)
 def review_verification(
     request_id: str,
     payload: ReviewBody,

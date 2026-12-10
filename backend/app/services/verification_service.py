@@ -18,6 +18,7 @@ from app.core.security import AuthenticatedUser
 from app.services.notification_service import NotificationService
 from app.services.recovery_service import RecoveryService
 from app.services.user_service import write_audit_log
+from app.utils.firestore_queries import stream_participant_docs, stream_where_eq
 
 VERIFICATIONS_COLLECTION = "verification_requests"
 MAX_VERIFICATION_ATTEMPTS = 2
@@ -172,7 +173,7 @@ class VerificationService:
             )
 
         # Idempotent check for existing request on same match
-        for snap in db.collection(VERIFICATIONS_COLLECTION).stream():
+        for snap in stream_where_eq(db, VERIFICATIONS_COLLECTION, "match_id", match_id):
             existing = snap.to_dict() or {}
             if existing.get("match_id") == match_id:
                 return self._to_public(snap.id, existing)
@@ -323,13 +324,19 @@ class VerificationService:
     def list_for_user(self, current_user: AuthenticatedUser) -> list[VerificationRequestPublic]:
         db = get_firestore_client()
         items: list[VerificationRequestPublic] = []
-        for snap in db.collection(VERIFICATIONS_COLLECTION).stream():
-            doc = snap.to_dict() or {}
+        raw_docs = (
+            [(snap.id, snap.to_dict() or {}) for snap in db.collection(VERIFICATIONS_COLLECTION).stream()]
+            if current_user.role == "admin"
+            else stream_participant_docs(
+                db, VERIFICATIONS_COLLECTION, ("claimant_uid", "finder_uid"), current_user.uid
+            )
+        )
+        for doc_id, doc in raw_docs:
             if current_user.role == "admin" or current_user.uid in (
                 doc.get("claimant_uid"),
                 doc.get("finder_uid"),
             ):
-                items.append(self._to_public(snap.id, doc))
+                items.append(self._to_public(doc_id, doc))
         items.sort(key=lambda v: v.updated_at, reverse=True)
         return items
 
