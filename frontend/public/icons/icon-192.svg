@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
+  <defs>
+    <linearGradient id="fb-grad" x1="0" y1="0" x2="192" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#6D28D9" />
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="176" height="176" rx="44" fill="url(#fb-grad)" />
+  <circle cx="96" cy="96" r="52" stroke="#FFFFFF" stroke-width="11" />
+  <polygon points="130,62 108,108 62,130 84,84" fill="#FFFFFF" />
+</svg>

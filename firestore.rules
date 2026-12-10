@@ -1,0 +1,141 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.role == 'admin';
+    }
+
+    function hasNoPasswordField() {
+      return !('password' in request.resource.data)
+        && !('password_hash' in request.resource.data);
+    }
+
+    // 1. users
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      // Users can create their own profile ONLY with role == 'user' and no password fields
+      allow create: if isOwner(uid)
+        && hasNoPasswordField()
+        && request.resource.data.uid == uid
+        && request.resource.data.role == 'user';
+      // Users can update profile fields, NEVER their own role or uid
+      allow update: if isOwner(uid)
+        && hasNoPasswordField()
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.uid == resource.data.uid;
+      allow delete: if isAdmin();
+
+      match /fcm_tokens/{tokenId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // 2. lost_reports
+    match /lost_reports/{reportId} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.resource.data.reporter_id == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.reporter_id) || isAdmin();
+
+      match /private_clues/{docId} {
+        allow read, write: if isOwner(get(/databases/$(database)/documents/lost_reports/$(reportId)).data.reporter_id) || isAdmin();
+      }
+    }
+
+    // 3. found_reports
+    match /found_reports/{reportId} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.resource.data.reporter_id == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.reporter_id) || isAdmin();
+
+      match /private_clues/{docId} {
+        allow read, write: if isOwner(get(/databases/$(database)/documents/found_reports/$(reportId)).data.reporter_id) || isAdmin();
+      }
+    }
+
+    // 4. matches (backend Admin SDK only writes)
+    match /matches/{matchId} {
+      allow read: if isSignedIn() && (
+        resource.data.lost_reporter_id == request.auth.uid ||
+        resource.data.found_reporter_id == request.auth.uid ||
+        isAdmin()
+      );
+      allow write: if false;
+    }
+
+    // 5. verification_requests (backend Admin SDK orchestrates transitions)
+    match /verification_requests/{requestId} {
+      allow read: if isSignedIn() && (
+        resource.data.claimant_uid == request.auth.uid ||
+        resource.data.finder_uid == request.auth.uid ||
+        isAdmin()
+      );
+      allow write: if false;
+    }
+
+    // 6. notifications
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && resource.data.recipient_uid == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.recipient_uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create, delete: if false;
+    }
+
+    // 7. recovery_cases
+    match /recovery_cases/{caseId} {
+      allow read: if isSignedIn() && (
+        resource.data.claimant_uid == request.auth.uid ||
+        resource.data.finder_uid == request.auth.uid ||
+        isAdmin()
+      );
+      allow write: if false;
+    }
+
+    // 8. audit_logs (immutable, backend write-only, admin read-only)
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // 9. workflows (backend orchestrator writes only; participant or admin read)
+    match /workflows/{workflowId} {
+      allow read: if isSignedIn() && (
+        resource.data.claimant_uid == request.auth.uid ||
+        resource.data.finder_uid == request.auth.uid ||
+        isAdmin()
+      );
+      allow write: if false;
+    }
+
+    // 10. disputes (backend writes only; admin or opener read)
+    match /disputes/{disputeId} {
+      allow read: if isSignedIn() && (
+        resource.data.opened_by_uid == request.auth.uid ||
+        isAdmin()
+      );
+      allow write: if false;
+    }
+
+    // 11. ai_embeddings (backend vector index only; never exposed to clients)
+    match /ai_embeddings/{docId} {
+      allow read, write: if false;
+    }
+
+    // 12. uploaded_images (backend Admin SDK metadata only; owner or admin may read metadata)
+    match /uploaded_images/{imageId} {
+      allow read: if isSignedIn() && (
+        resource.data.uploader_uid == request.auth.uid ||
+        isAdmin()
+      );
+      allow write: if false;
+    }
+  }
+}
