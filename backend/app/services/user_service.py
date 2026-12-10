@@ -74,7 +74,7 @@ def upsert_user_session(
 
         doc_ref.set(updates, merge=True)
         merged = {**existing, **updates, "uid": auth_user.uid, "role": server_role}
-        return UserDocument(**merged)
+        return UserDocument.model_validate(merged)
 
     full_name = (
         (payload.full_name if payload and payload.full_name else None)
@@ -109,7 +109,7 @@ def get_user_profile(uid: str) -> UserDocument | None:
     if not snap.exists:
         return None
     data = snap.to_dict() or {}
-    return UserDocument(**{**data, "uid": uid})
+    return UserDocument.model_validate({**data, "uid": uid})
 
 
 def update_user_profile(uid: str, patch: UserProfileUpdateRequest) -> UserDocument:
@@ -129,7 +129,7 @@ def update_user_profile(uid: str, patch: UserProfileUpdateRequest) -> UserDocume
         )
     snap = doc_ref.get()
     data = snap.to_dict() or {}
-    return UserDocument(**{**data, "uid": uid})
+    return UserDocument.model_validate({**data, "uid": uid})
 
 
 def register_fcm_token(uid: str, token: str, platform: str) -> str:
@@ -164,4 +164,4 @@ def set_user_role_by_admin(admin_uid: str, target_uid: str, role: UserRole) -> U
     )
     snap = doc_ref.get()
     data = snap.to_dict() or {}
-    return UserDocument(**{**data, "uid": target_uid})
+    return UserDocument.model_validate({**data, "uid": target_uid})

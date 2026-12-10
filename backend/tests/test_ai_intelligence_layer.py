@@ -118,7 +118,8 @@ def test_clip_embedding_normalization_vector_store_and_cosine_similarity() -> No
     store = VectorIndexStore()
 
     def fake_clip_encoder(img: Image.Image) -> list[float]:
-        pixel = img.getpixel((0, 0))
+        pixel = img.convert("RGB").getpixel((0, 0))
+        assert isinstance(pixel, tuple)
         return [float(pixel[0]) + 1.0, float(pixel[1]) + 1.0, float(pixel[2]) + 1.0]
 
     embedder = ImageEmbeddingService(vector_store=store, encoder_fn=fake_clip_encoder)

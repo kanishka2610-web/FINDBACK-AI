@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -82,7 +83,7 @@ def fake_db() -> FakeFirestoreClient:
 
 
 @pytest.fixture
-def client(fake_db: FakeFirestoreClient) -> TestClient:
+def client(fake_db: FakeFirestoreClient) -> Iterator[TestClient]:
     app = create_app()
     with (
         patch("app.core.firebase.init_firebase_admin", return_value=None),

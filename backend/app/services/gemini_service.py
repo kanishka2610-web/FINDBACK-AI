@@ -6,7 +6,7 @@ import asyncio
 import base64
 import logging
 import re
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from google import genai
@@ -203,10 +203,13 @@ class GeminiService:
             def _sync_call() -> Any:
                 return client.models.generate_content(
                     model=settings.gemini_model,
-                    contents=[
-                        types.Part.from_bytes(data=image_bytes, mime_type=resolved_mime),
-                        IMAGE_EXTRACTION_PROMPT,
-                    ],
+                    contents=cast(
+                        Any,
+                        [
+                            types.Part.from_bytes(data=image_bytes, mime_type=resolved_mime),
+                            IMAGE_EXTRACTION_PROMPT,
+                        ],
+                    ),
                     config=types.GenerateContentConfig(
                         temperature=0.1,
                         response_mime_type="application/json",
@@ -265,7 +268,7 @@ class GeminiService:
             def _sync_call() -> Any:
                 return client.models.generate_content(
                     model=settings.gemini_model,
-                    contents=[TEXT_NORMALIZATION_PROMPT, user_payload],
+                    contents=cast(Any, [TEXT_NORMALIZATION_PROMPT, user_payload]),
                     config=types.GenerateContentConfig(
                         temperature=0.1,
                         response_mime_type="application/json",

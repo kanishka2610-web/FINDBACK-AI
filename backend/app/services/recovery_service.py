@@ -147,14 +147,14 @@ class RecoveryService:
                 doc.get("claimant_uid"),
                 doc.get("finder_uid"),
             ):
-                items.append(RecoveryCaseRecord(**doc))
+                items.append(RecoveryCaseRecord.model_validate(doc))
         items.sort(key=lambda r: r.updated_at, reverse=True)
         return items
 
     def get_case(self, case_id: str, current_user: AuthenticatedUser) -> RecoveryCaseRecord:
         doc = self._load(case_id)
         self._authorize(doc, current_user)
-        return RecoveryCaseRecord(**doc)
+        return RecoveryCaseRecord.model_validate(doc)
 
     def schedule_handover(
         self,
@@ -194,7 +194,7 @@ class RecoveryService:
                 deep_link="/verification",
                 dedup_key=f"handover:{case_id}:{scheduled_at}",
             )
-        return RecoveryCaseRecord(**{**doc, **updates})
+        return RecoveryCaseRecord.model_validate({**doc, **updates})
 
     def update_status(
         self,
@@ -219,7 +219,7 @@ class RecoveryService:
             target_collection=RECOVERY_CASES_COLLECTION,
             target_id=case_id,
         )
-        return RecoveryCaseRecord(**{**doc, **updates})
+        return RecoveryCaseRecord.model_validate({**doc, **updates})
 
     def update_contact_consent(
         self,
@@ -253,7 +253,7 @@ class RecoveryService:
             target_id=case_id,
             metadata={"consent": consent, "unlocked": unlocked},
         )
-        return RecoveryCaseRecord(**{**doc, **updates})
+        return RecoveryCaseRecord.model_validate({**doc, **updates})
 
     def confirm_recovery(
         self,
@@ -264,7 +264,7 @@ class RecoveryService:
         self._authorize(doc, current_user)
         current_status: RecoveryStatus = doc["status"]
         if current_status == "recovered":
-            return RecoveryCaseRecord(**doc)
+            return RecoveryCaseRecord.model_validate(doc)
 
         if current_status not in ("handover_scheduled", "handover_in_progress", "disputed"):
             raise HTTPException(
@@ -326,7 +326,7 @@ class RecoveryService:
             target_id=case_id,
             metadata={"status": updates.get("status", current_status)},
         )
-        return RecoveryCaseRecord(**{**doc, **updates})
+        return RecoveryCaseRecord.model_validate({**doc, **updates})
 
     def report_dispute(
         self,
@@ -363,4 +363,4 @@ class RecoveryService:
             target_id=case_id,
             metadata={"reason": safe_reason},
         )
-        return RecoveryCaseRecord(**{**doc, **updates})
+        return RecoveryCaseRecord.model_validate({**doc, **updates})

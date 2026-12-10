@@ -132,7 +132,7 @@ class WorkflowService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "WORKFLOW_NOT_FOUND", "message": "Workflow not found."},
             )
-        return WorkflowState(**{**(snap.to_dict() or {}), "id": workflow_id})
+        return WorkflowState.model_validate({**(snap.to_dict() or {}), "id": workflow_id})
 
     def _authorize_participant(self, state: WorkflowState, user: AuthenticatedUser) -> None:
         if user.role == "admin":

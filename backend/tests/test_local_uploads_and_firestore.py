@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -105,7 +106,7 @@ def fake_db() -> FakeFirestoreClient:
 @pytest.fixture
 def upload_client(
     fake_db: FakeFirestoreClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> TestClient:
+) -> Iterator[TestClient]:
     monkeypatch.setenv("LOCAL_UPLOAD_DIR", str(tmp_path / "uploads"))
     monkeypatch.setenv("MAX_UPLOAD_IMAGE_MB", "1")
     monkeypatch.setenv("ENABLE_FIREBASE_STORAGE", "false")

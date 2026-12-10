@@ -341,7 +341,7 @@ class MatchingService:
             existing_snap = db.collection(MATCHES_COLLECTION).document(match_id).get()
             existing_data = existing_snap.to_dict() if existing_snap.exists else None
             if existing_data and not recalculate_existing:
-                results.append(MatchRecord(**existing_data))
+                results.append(MatchRecord.model_validate(existing_data))
                 continue
 
             # 1. Image Similarity (0-100): CLIP embeddings first, Gemini Vision visual attributes fallback
@@ -534,7 +534,7 @@ class MatchingService:
 
         for snap in db.collection(MATCHES_COLLECTION).stream():
             data = snap.to_dict() or {}
-            record = MatchRecord(**{**data, "id": snap.id})
+            record = MatchRecord.model_validate({**data, "id": snap.id})
             if current_user.role != "admin" and current_user.uid not in (
                 record.lost_reporter_id,
                 record.found_reporter_id,
@@ -573,7 +573,7 @@ class MatchingService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "MATCH_NOT_FOUND", "message": "Match record not found."},
             )
-        record = MatchRecord(**{**(snap.to_dict() or {}), "id": match_id})
+        record = MatchRecord.model_validate({**(snap.to_dict() or {}), "id": match_id})
         if current_user.role != "admin" and current_user.uid not in (
             record.lost_reporter_id,
             record.found_reporter_id,

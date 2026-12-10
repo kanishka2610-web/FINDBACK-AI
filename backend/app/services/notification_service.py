@@ -235,18 +235,20 @@ class NotificationService:
             )
         doc_ref.set({"read": True}, merge=True)
         updated = {**data, "read": True, "id": notification_id}
-        ev = updated.get("event_type") or updated.get("type") or "potential_match_discovered"
-        if ev == "match_found":
-            ev = "potential_match_discovered"
-        return NotificationRecord(
-            id=notification_id,
-            recipient_uid=uid,
-            event_type=ev,
-            title=str(updated.get("title") or ""),
-            body=str(updated.get("body") or ""),
-            deep_link=str(updated.get("deep_link") or updated.get("related_path") or "/notifications"),
-            dedup_key=str(updated.get("dedup_key") or notification_id),
-            read=True,
-            push_sent=bool(updated.get("push_sent", False)),
-            created_at=str(updated.get("created_at") or ""),
+        raw_ev = updated.get("event_type") or updated.get("type") or "potential_match_discovered"
+        if raw_ev == "match_found":
+            raw_ev = "potential_match_discovered"
+        return NotificationRecord.model_validate(
+            {
+                "id": notification_id,
+                "recipient_uid": uid,
+                "event_type": str(raw_ev),
+                "title": str(updated.get("title") or ""),
+                "body": str(updated.get("body") or ""),
+                "deep_link": str(updated.get("deep_link") or updated.get("related_path") or "/notifications"),
+                "dedup_key": str(updated.get("dedup_key") or notification_id),
+                "read": True,
+                "push_sent": bool(updated.get("push_sent", False)),
+                "created_at": str(updated.get("created_at") or ""),
+            }
         )
