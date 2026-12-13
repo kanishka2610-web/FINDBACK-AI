@@ -207,6 +207,10 @@ npm run build
 - Browser FCM push notifications require a configured `VITE_FIREBASE_VAPID_KEY` and HTTPS.
 - Automated `chrome_devtools` viewport testing requires enabling Chrome remote debugging; responsive widths were verified via unit tests and build/layout inspection.
 
+
+PROJECT LINK :https://findback-ai-xi.vercel.app/
+
+
 ## 19. Future Improvements
 
 - Deploy distributed Redis-backed rate limiting and cloud object storage when scaling beyond single-node hosting.
