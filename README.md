@@ -211,8 +211,4 @@ npm run build
 PROJECT LINK :https://findback-ai-xi.vercel.app/
 
 
-## 19. Future Improvements
 
-- Deploy distributed Redis-backed rate limiting and cloud object storage when scaling beyond single-node hosting.
-- Add indexed Firestore composite queries + pagination cursors for large report volumes (`>10,000` reports).
-- Add Playwright E2E mobile viewport CI checks and real-device iOS/Android camera test harness.
